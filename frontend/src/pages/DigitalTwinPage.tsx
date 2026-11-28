@@ -561,7 +561,7 @@ export const DigitalTwinPage: React.FC = () => {
                 <div><strong>Priority:</strong> {selectedItem.data.priority?.toUpperCase()} ({selectedItem.data.priority_score || 40}/100)</div>
               </div>
               {selectedItem.data.photo_url && (
-                <img src={selectedItem.data.photo_url} alt="Evidence" className="w-full h-32 object-cover rounded-lg border border-border" />
+                <img src={api.getMediaUrl(selectedItem.data.photo_url)} alt="Evidence" className="w-full h-32 object-cover rounded-lg border border-border" />
               )}
               {selectedItem.data.work_order && (
                 <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px]">

@@ -1,8 +1,24 @@
 import { Complaint, ComplaintAnalysis, CreateComplaintPayload, WelfareAnalysis, PhotoUploadResult, PriorityRoutingResult } from '../types';
 
-const API_BASE = '/api';
+export const BACKEND_URL = (
+  (import.meta as any).env?.VITE_BACKEND_URL ||
+  (import.meta as any).env?.VITE_API_URL ||
+  'https://nagarvaani-8md0.onrender.com'
+).replace(/\/+$/, '');
+
+export const API_BASE = `${BACKEND_URL}/api`;
+
+export function getMediaUrl(path?: string | null): string {
+  if (!path) return '';
+  if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('blob:') || path.startsWith('data:')) {
+    return path;
+  }
+  return `${BACKEND_URL}${path.startsWith('/') ? '' : '/'}${path}`;
+}
 
 export const api = {
+  getMediaUrl,
+
   async getHealth() {
     const res = await fetch(`${API_BASE}/health`);
     if (!res.ok) throw new Error('Backend health check failed');

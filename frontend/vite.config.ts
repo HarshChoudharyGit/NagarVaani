@@ -9,7 +9,11 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'https://nagarvaani-8md0.onrender.com',
+        changeOrigin: true
+      },
+      '/uploads': {
+        target: 'https://nagarvaani-8md0.onrender.com',
         changeOrigin: true
       }
     }

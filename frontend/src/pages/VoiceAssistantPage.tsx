@@ -974,7 +974,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
             {submittedComplaint.photo_url && (
               <div className="pt-2 border-t border-secondary/50 flex items-center justify-center gap-2">
                 <img
-                  src={submittedComplaint.photo_url}
+                  src={api.getMediaUrl(submittedComplaint.photo_url)}
                   alt="Attached evidence"
                   className="w-12 h-12 object-cover rounded-lg border border-border"
                 />

@@ -310,7 +310,7 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({ language }) => {
                     <span className="font-bold text-xs text-primary block">Attached Photo Evidence:</span>
                     <div className="flex items-start gap-3">
                       <img
-                        src={selectedComplaint.photo_url}
+                        src={api.getMediaUrl(selectedComplaint.photo_url)}
                         alt="Evidence"
                         className="w-24 h-24 object-cover rounded-lg border border-border shrink-0 shadow-xs"
                       />
