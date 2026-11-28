@@ -1,4 +1,5 @@
 import os
+import json
 import uuid
 import base64
 import logging
@@ -30,11 +31,22 @@ CIVIC_CATEGORIES = [
 class VisionService:
     def __init__(self):
         self.groq_api_key = settings.GROQ_API_KEY
+        self.gemini_api_key = settings.GEMINI_API_KEY
+        self.gemini_vision_model = settings.GEMINI_VISION_MODEL
         self._client = None
-        if self.groq_api_key:
+        self._gemini_client = None
+
+        if self.gemini_api_key and self.gemini_api_key.strip():
+            try:
+                from google import genai
+                self._gemini_client = genai.Client(api_key=self.gemini_api_key.strip())
+            except Exception as e:
+                logger.warning(f"Could not initialize Gemini vision client: {e}")
+
+        if self.groq_api_key and self.groq_api_key.strip():
             try:
                 from groq import Groq
-                self._client = Groq(api_key=self.groq_api_key)
+                self._client = Groq(api_key=self.groq_api_key.strip())
             except Exception as e:
                 logger.warning(f"Could not initialize Groq vision client: {e}")
 
@@ -70,17 +82,17 @@ class VisionService:
         relative_url = f"/uploads/{unique_name}"
         return relative_url, str(target_path.resolve())
 
-    def analyze_image(self, image_bytes: str, filename: str, voice_category: Optional[str] = None) -> Dict[str, Any]:
+    def analyze_image(self, image_bytes: bytes, filename: str, voice_category: Optional[str] = None) -> Dict[str, Any]:
         """
         Analyze civic evidence photograph.
-        Tries Groq vision models first. If unavailable, applies perceptual computer vision feature extraction.
+        Tries Gemini Vision API first, then Groq vision models if available.
+        Falls back to perceptual computer vision feature extraction when no vision LLM is available.
         Compares visual classification with the voice category and flags mismatches.
         """
-        # Try vision LLM via Groq if vision model supported
-        groq_result = self._try_groq_vision(image_bytes, filename)
-        if groq_result:
-            result = groq_result
-        else:
+        result = self._try_gemini_vision(image_bytes, filename)
+        if not result:
+            result = self._try_groq_vision(image_bytes, filename)
+        if not result:
             result = self._perceptual_analysis(image_bytes, filename)
 
         # Compare with voice complaint category
@@ -90,6 +102,53 @@ class VisionService:
         result["suggested_category"] = comparison["suggested_category"]
 
         return result
+
+    def _try_gemini_vision(self, image_bytes: bytes, filename: str) -> Optional[Dict[str, Any]]:
+        """Attempt image analysis via Google Gemini Vision API (google-genai)."""
+        if not self._gemini_client:
+            return None
+
+        try:
+            from google.genai import types
+
+            ext = Path(filename).suffix.lower().replace(".", "")
+            mime_type = "image/jpeg" if ext in ["jpg", "jpeg"] else f"image/{ext}"
+
+            prompt = (
+                "Analyze this civic complaint photograph taken by an Indian citizen. "
+                "Classify it into strictly one of these categories: "
+                f"{CIVIC_CATEGORIES}. "
+                "Return a concise 1-sentence description of what civic problem is visible in the photo. "
+                "Return JSON with keys: detected_category (string), description (string), confidence (float between 0 and 1)."
+            )
+
+            resp = self._gemini_client.models.generate_content(
+                model=self.gemini_vision_model,
+                contents=[
+                    types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                    prompt,
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.2,
+                    max_output_tokens=250,
+                ),
+            )
+
+            data = json.loads(resp.text)
+            detected = data.get("detected_category", "Other Civic Issue")
+            if detected not in CIVIC_CATEGORIES:
+                detected = "Other Civic Issue"
+
+            return {
+                "detected_category": detected,
+                "description": data.get("description", "Civic issue photograph analyzed by Gemini Vision."),
+                "confidence": float(data.get("confidence", 0.9)),
+                "method": f"gemini_vision ({self.gemini_vision_model})",
+            }
+        except Exception as e:
+            logger.warning(f"Gemini vision analysis failed ({e}). Falling back.")
+            return None
 
     def _try_groq_vision(self, image_bytes: bytes, filename: str) -> Optional[Dict[str, Any]]:
         """Attempt image analysis via Groq vision model."""

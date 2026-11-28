@@ -24,5 +24,7 @@ def check_health(db: Session = Depends(get_db)):
         "database": "connected" if db_ok else "disconnected",
         "groq_configured": bool(settings.GROQ_API_KEY.strip()),
         "groq_model": settings.GROQ_MODEL if settings.GROQ_API_KEY.strip() else None,
+        "gemini_vision_configured": bool(settings.GEMINI_API_KEY.strip()),
+        "gemini_vision_model": settings.GEMINI_VISION_MODEL if settings.GEMINI_API_KEY.strip() else None,
         "timestamp": datetime.now(timezone.utc).isoformat()
     }

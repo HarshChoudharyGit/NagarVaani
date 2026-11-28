@@ -224,3 +224,27 @@ def test_department_routing():
     assert "Electrical" in route_info["recommended_department"]
     assert route_info["is_simulated"] is True
     assert "standard_sla_hours" in route_info
+
+def test_gemini_vision_integration():
+    from unittest.mock import MagicMock
+    from PIL import Image
+    import io
+    from app.services.vision_service import VisionService
+
+    img = Image.new("RGB", (64, 64), color=(120, 120, 120))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+
+    service = VisionService()
+    mock_client = MagicMock()
+    mock_resp = MagicMock()
+    mock_resp.text = '{"detected_category": "Garbage Collection", "description": "Overflowing municipal waste bin on street corner.", "confidence": 0.94}'
+    mock_client.models.generate_content.return_value = mock_resp
+    service._gemini_client = mock_client
+
+    result = service.analyze_image(buf.getvalue(), "photo.jpg", voice_category="Streetlight")
+    assert result["detected_category"] == "Garbage Collection"
+    assert result["method"].startswith("gemini_vision")
+    assert result["confidence"] == 0.94
+    assert result["category_match"] is False
+    assert "Photo Mismatch Alert" in result["mismatch_warning"]
