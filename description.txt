@@ -904,10 +904,6 @@ The objective is to build a focused, convincing product that solves one meaningf
 
 NagarVaani — Every Neighbourhood Deserves to Be Heard.
 
-
-
-
-
 2. The exact instruction to give Antigravity
 After saving PROJECT_SPEC.md, open Antigravity Agent mode and give it this instruction separately.
 Antigravity — Initial Agent Instruction
