@@ -14,8 +14,35 @@ from app.schemas.complaint import (
 )
 from app.services.ai_service import ai_service
 from app.services.vision_service import vision_service
+from app.services.priority_routing_service import priority_routing_service
 
 router = APIRouter(prefix="/complaints", tags=["Complaints"])
+
+@router.post("/calculate-priority")
+def calculate_priority(
+    category: str = Form(...),
+    transcript: str = Form(""),
+    duration: Optional[str] = Form(None),
+    corroborating_reports: int = Form(1),
+    has_photo_evidence: bool = Form(False)
+):
+    """
+    Transparent deterministic priority scoring engine.
+    Returns priority level, score, explanation, and factors.
+    Also returns recommended municipal department routing (simulated).
+    """
+    priority = priority_routing_service.calculate_priority(
+        category=category,
+        transcript=transcript,
+        duration=duration,
+        corroborating_reports=corroborating_reports,
+        has_photo_evidence=has_photo_evidence
+    )
+    routing = priority_routing_service.get_department_routing(category)
+    return {
+        "priority": priority,
+        "routing": routing
+    }
 
 @router.post("/upload-photo", response_model=PhotoUploadResponse)
 async def upload_photo(

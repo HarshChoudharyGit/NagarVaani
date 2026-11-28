@@ -1,4 +1,4 @@
-import { Complaint, ComplaintAnalysis, CreateComplaintPayload, WelfareAnalysis, PhotoUploadResult } from '../types';
+import { Complaint, ComplaintAnalysis, CreateComplaintPayload, WelfareAnalysis, PhotoUploadResult, PriorityRoutingResult } from '../types';
 
 const API_BASE = '/api';
 
@@ -88,6 +88,42 @@ export const api = {
       body: JSON.stringify({ query, language }),
     });
     if (!res.ok) throw new Error('Failed to query welfare scheme');
+    return res.json();
+  },
+
+  async getCommunityPulseAnalytics() {
+    const res = await fetch(`${API_BASE}/community-pulse/analytics`);
+    if (!res.ok) throw new Error('Failed to fetch Community Pulse analytics');
+    return res.json();
+  },
+
+  async seedDemoClusters() {
+    const res = await fetch(`${API_BASE}/community-pulse/seed-demo-data`, {
+      method: 'POST',
+    });
+    if (!res.ok) throw new Error('Failed to seed demo data');
+    return res.json();
+  },
+
+  async calculatePriority(
+    category: string,
+    transcript: string,
+    duration?: string | null,
+    corroboratingReports: number = 1,
+    hasPhotoEvidence: boolean = false
+  ): Promise<PriorityRoutingResult> {
+    const formData = new FormData();
+    formData.append('category', category);
+    formData.append('transcript', transcript);
+    if (duration) formData.append('duration', duration);
+    formData.append('corroborating_reports', String(corroboratingReports));
+    formData.append('has_photo_evidence', String(hasPhotoEvidence));
+
+    const res = await fetch(`${API_BASE}/complaints/calculate-priority`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) throw new Error('Failed to calculate priority');
     return res.json();
   }
 };

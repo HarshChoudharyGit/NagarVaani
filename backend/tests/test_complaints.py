@@ -154,3 +154,73 @@ def test_photo_upload_and_mismatch_detection():
     assert data["category_match"] is False
     assert data["mismatch_warning"] is not None
     assert "Photo Mismatch Alert" in data["mismatch_warning"]
+
+# Feature 2 & 3 & 4: Clustering, Priority & Department Routing Tests
+def test_clustering_and_duplicate_detection():
+    from app.services.clustering_service import clustering_service, haversine_distance_meters
+
+    # Distance calculation: 2 points ~100m apart in Civil Lines
+    dist = haversine_distance_meters(25.4484, 81.8340, 25.4489, 81.8345)
+    assert 50 < dist < 150
+
+    c1 = {
+        "reference_id": "NV-001",
+        "category": "Streetlight",
+        "landmark": "Near Hanuman Mandir",
+        "description": "Streetlight broken for 3 days",
+        "latitude": 25.4484,
+        "longitude": 81.8340
+    }
+    c2 = {
+        "reference_id": "NV-002",
+        "category": "Streetlight",
+        "landmark": "Hanuman Mandir gate",
+        "description": "Light not working near temple",
+        "latitude": 25.4486,
+        "longitude": 81.8342
+    }
+    c3 = {
+        "reference_id": "NV-003",
+        "category": "Garbage Collection",
+        "landmark": "Katra Market",
+        "description": "Kachra collection nahi hua",
+        "latitude": 25.4610,
+        "longitude": 81.8540
+    }
+
+    # Similar pair (c1, c2)
+    score12, reasons = clustering_service.calculate_similarity(c1, c2)
+    assert score12 >= 0.65
+    assert len(reasons) > 0
+
+    # Dissimilar pair (c1, c3)
+    score13, _ = clustering_service.calculate_similarity(c1, c3)
+    assert score13 < 0.30
+
+    # Cluster grouping
+    result = clustering_service.find_duplicate_clusters([c1, c2, c3])
+    assert result["total_clusters"] == 2
+    assert len(result["potential_duplicate_pairs"]) >= 1
+
+def test_priority_scoring_engine():
+    from app.services.priority_routing_service import priority_routing_service
+
+    # Safety critical pothole issue
+    urgent_res = priority_routing_service.calculate_priority(
+        category="Road Damage & Potholes",
+        transcript="Bada gaddha hai jisse accident ka khatra hai aur bachhe gir gaye",
+        duration="10 days",
+        corroborating_reports=3,
+        has_photo_evidence=True
+    )
+    assert urgent_res["priority_level"] in ["urgent", "high"]
+    assert urgent_res["score"] >= 70
+    assert len(urgent_res["factors"]) >= 3
+
+def test_department_routing():
+    from app.services.priority_routing_service import priority_routing_service
+
+    route_info = priority_routing_service.get_department_routing("Streetlight")
+    assert "Electrical" in route_info["recommended_department"]
+    assert route_info["is_simulated"] is True
+    assert "standard_sla_hours" in route_info

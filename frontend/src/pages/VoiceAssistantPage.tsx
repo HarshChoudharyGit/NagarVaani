@@ -3,9 +3,9 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Mic, MicOff, AlertTriangle, ArrowRight, CheckCircle2, RotateCcw, 
   Volume2, HelpCircle, Check, Loader2, Sparkles, Activity, Globe2, Radio,
-  Camera, Upload, Image as ImageIcon, X, AlertCircle
+  Camera, Upload, Image as ImageIcon, X, AlertCircle, Shield, Building2, Clock
 } from 'lucide-react';
-import { Language, ComplaintAnalysis, Complaint, PhotoUploadResult } from '../types';
+import { Language, ComplaintAnalysis, Complaint, PhotoUploadResult, PriorityRoutingResult } from '../types';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import { api } from '../services/api';
 import { LocationPicker } from '../components/LocationPicker';
@@ -48,6 +48,10 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoAnalysis, setPhotoAnalysis] = useState<PhotoUploadResult | null>(null);
   const [photoError, setPhotoError] = useState<string | null>(null);
+
+  // Feature 3 & 4: Priority scoring & Department routing state
+  const [priorityData, setPriorityData] = useState<PriorityRoutingResult | null>(null);
+  const [priorityLoading, setPriorityLoading] = useState(false);
 
   const {
     isListening,
@@ -119,6 +123,8 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
       } else {
         setStep('review');
         setRecordingState('ready_for_review');
+        // Auto-calculate priority
+        fetchPriority(result.category, textToAnalyze, result.duration);
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Error communicating with AI service');
@@ -128,6 +134,23 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
   };
 
   // Handle Photo Evidence Upload & Vision Analysis
+  const fetchPriority = async (category: string, text: string, duration?: string | null) => {
+    setPriorityLoading(true);
+    try {
+      const result = await api.calculatePriority(
+        category, text, duration, 1, !!photoAnalysis
+      );
+      setPriorityData(result);
+      // Apply calculated priority and routed department
+      setReviewPriority(result.priority.priority_level);
+      setReviewDept(result.routing.recommended_department);
+    } catch (err) {
+      console.error('Priority calculation failed', err);
+    } finally {
+      setPriorityLoading(false);
+    }
+  };
+
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -190,6 +213,8 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     setClarifyAnswer('');
     setStep('review');
     setRecordingState('ready_for_review');
+    // Auto-calculate priority after clarification
+    fetchPriority(reviewCategory, `${transcript} ${clarifyAnswer}`.trim(), analysis?.duration);
   };
 
   // Final confirmation submission to backend
@@ -239,6 +264,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     setSubmittedComplaint(null);
     setErrorMessage(null);
     handleRemovePhoto();
+    setPriorityData(null);
     setStep('record');
     setRecordingState('ready_to_listen');
   };
@@ -567,8 +593,8 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               onClick={() => {
                 setStep('review');
                 setRecordingState('ready_for_review');
-              }}
-              className="text-xs text-accent font-semibold hover:underline"
+                fetchPriority(reviewCategory, transcript, analysis?.duration);
+              }}              className="text-xs text-accent font-semibold hover:underline"
             >
               Skip and Review Directly →
             </button>
@@ -603,6 +629,99 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
                   Mode: {analysis?.processing_mode === 'groq_llm' ? 'Groq AI' : 'Deterministic Fallback'}
                 </span>
               </div>
+            </div>
+
+            {/* ================= FEATURE 3 & 4: PRIORITY SCORING & DEPARTMENT ROUTING ================= */}
+            <div className="p-5 rounded-xl border border-border bg-background/40 space-y-4">
+              <div className="flex items-center gap-2">
+                <Shield className="w-5 h-5 text-accent" />
+                <h3 className="font-bold text-sm text-primary uppercase tracking-wider">
+                  Priority Scoring & Department Routing
+                </h3>
+              </div>
+
+              {priorityLoading ? (
+                <div className="flex items-center gap-2 text-xs text-accent py-4">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Computing priority score and routing department...</span>
+                </div>
+              ) : priorityData ? (
+                <div className="space-y-4">
+                  {/* Priority Score Card */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="p-3 rounded-xl bg-white border border-border text-center">
+                      <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1">Score</span>
+                      <span className={`text-2xl font-mono font-extrabold ${
+                        priorityData.priority.score >= 75 ? 'text-red-600' :
+                        priorityData.priority.score >= 50 ? 'text-accent' :
+                        'text-primary'
+                      }`}>
+                        {priorityData.priority.score}/100
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white border border-border text-center">
+                      <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1">Priority</span>
+                      <span className={`text-sm font-bold uppercase px-3 py-1 rounded-full ${
+                        priorityData.priority.priority_level === 'urgent' ? 'bg-red-100 text-red-700' :
+                        priorityData.priority.priority_level === 'high' ? 'bg-orange-100 text-orange-700' :
+                        priorityData.priority.priority_level === 'medium' ? 'bg-amber-100 text-amber-700' :
+                        'bg-emerald-100 text-emerald-700'
+                      }`}>
+                        {priorityData.priority.priority_level}
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-xl bg-white border border-border text-center">
+                      <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1">SLA Target</span>
+                      <span className="text-sm font-bold text-primary flex items-center justify-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-accent" />
+                        {priorityData.routing.standard_sla_hours}h
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Scoring Factors */}
+                  {priorityData.priority.factors.length > 0 && (
+                    <div className="text-xs space-y-1">
+                      <span className="font-semibold text-muted block">Scoring Factors:</span>
+                      {priorityData.priority.factors.map((f, i) => (
+                        <div key={i} className="flex items-start gap-1.5 text-charcoal">
+                          <span className="text-accent mt-0.5">•</span>
+                          <span>{f}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Department Routing Card */}
+                  <div className="p-4 rounded-xl bg-secondary/40 border border-secondary space-y-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Building2 className="w-4 h-4 text-primary" />
+                      <span className="font-bold text-primary">Recommended Department:</span>
+                    </div>
+                    <div className="text-sm font-bold text-primary">{priorityData.routing.recommended_department}</div>
+                    <div className="text-xs text-muted">
+                      Sub-division: {priorityData.routing.sub_division}
+                    </div>
+                    <div className="text-xs text-muted">
+                      Contact: {priorityData.routing.contact_officer}
+                    </div>
+                    <div className="text-xs text-muted italic">
+                      Reason: {priorityData.routing.routing_reason}
+                    </div>
+                    <div className="mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+                      ⚠️ {priorityData.routing.simulation_notice}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => fetchPriority(reviewCategory, transcript, analysis?.duration)}
+                  className="text-xs px-4 py-2 rounded-lg bg-primary text-white font-semibold hover:bg-primary-light"
+                >
+                  Calculate Priority & Route
+                </button>
+              )}
             </div>
 
             {/* Editable Fields */}

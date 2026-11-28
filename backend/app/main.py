@@ -6,7 +6,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.database.session import engine, Base
-from app.routes import health, complaints, welfare
+from app.routes import health, complaints, welfare, community_pulse
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("nagarvaani")
@@ -47,6 +47,7 @@ app.add_middleware(
 app.include_router(health.router, prefix=settings.API_PREFIX)
 app.include_router(complaints.router, prefix=settings.API_PREFIX)
 app.include_router(welfare.router, prefix=settings.API_PREFIX)
+app.include_router(community_pulse.router, prefix=settings.API_PREFIX)
 
 @app.get("/")
 def root():

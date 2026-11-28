@@ -151,7 +151,7 @@ class VisionService:
             
             # Downsample for histogram and luminosity analysis
             small = img.resize((64, 64))
-            pixels = list(small.getdata())
+            pixels = list(small.getdata())  # Returns list of (R, G, B) tuples
             
             # Compute average RGB & luminance
             r_avg = sum(p[0] for p in pixels) / len(pixels)
@@ -255,3 +255,4 @@ class VisionService:
         }
 
 vision_service = VisionService()
+

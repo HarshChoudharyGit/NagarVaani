@@ -7,6 +7,7 @@ import { LandingPage } from './pages/LandingPage';
 import { VoiceAssistantPage } from './pages/VoiceAssistantPage';
 import { TrackingPage } from './pages/TrackingPage';
 import { WelfarePage } from './pages/WelfarePage';
+import { CommunityPulsePage } from './pages/CommunityPulsePage';
 
 export const App: React.FC = () => {
   const [language, setLanguage] = useState<Language>('hi-IN');
@@ -19,6 +20,7 @@ export const App: React.FC = () => {
           <Routes>
             <Route path="/" element={<LandingPage language={language} />} />
             <Route path="/assistant" element={<VoiceAssistantPage language={language} />} />
+            <Route path="/community-pulse" element={<CommunityPulsePage />} />
             <Route path="/track" element={<TrackingPage language={language} />} />
             <Route path="/welfare" element={<WelfarePage language={language} />} />
           </Routes>

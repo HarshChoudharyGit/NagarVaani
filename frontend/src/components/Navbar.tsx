@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Mic, ShieldQuestion, ListOrdered } from 'lucide-react';
+import { Mic, ShieldQuestion, ListOrdered, Activity } from 'lucide-react';
 import { Language } from '../types';
 import { api } from '../services/api';
 
@@ -62,6 +62,19 @@ export const Navbar: React.FC<NavbarProps> = ({ language, onLanguageChange }) =>
             <Mic className="w-4 h-4" />
             <span className="hidden sm:inline">Voice Assistant</span>
             <span className="sm:hidden">Report</span>
+          </Link>
+
+          <Link
+            to="/community-pulse"
+            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              location.pathname === '/community-pulse'
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-charcoal hover:bg-secondary/60'
+            }`}
+          >
+            <Activity className="w-4 h-4 text-accent" />
+            <span className="hidden sm:inline">Community Pulse</span>
+            <span className="sm:hidden">Pulse</span>
           </Link>
 
           <Link

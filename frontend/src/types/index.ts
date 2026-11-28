@@ -77,6 +77,29 @@ export interface PhotoUploadResult {
   method: string;
 }
 
+export interface PriorityResult {
+  priority_level: string;
+  score: number;
+  explanation: string;
+  factors: string[];
+}
+
+export interface RoutingResult {
+  category: string;
+  recommended_department: string;
+  sub_division: string;
+  routing_reason: string;
+  standard_sla_hours: number;
+  contact_officer: string;
+  is_simulated: boolean;
+  simulation_notice: string;
+}
+
+export interface PriorityRoutingResult {
+  priority: PriorityResult;
+  routing: RoutingResult;
+}
+
 export interface WelfareAnalysis {
   query: string;
   matched_scheme: string;
