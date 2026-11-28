@@ -75,7 +75,19 @@ class AIService:
             try:
                 from groq import Groq
                 self._client = Groq(api_key=self.groq_api_key)
-                logger.info(f"Groq client initialized with model {self.groq_model}")
+                # Auto-verify available model
+                available_models = [m.id for m in self._client.models.list().data]
+                if self.groq_model not in available_models:
+                    # Select best available chat model
+                    chat_candidates = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "llama-3.3-70b-versatile", "llama-3.1-70b-versatile"]
+                    for cand in chat_candidates:
+                        if cand in available_models:
+                            self.groq_model = cand
+                            break
+                    else:
+                        if available_models:
+                            self.groq_model = available_models[0]
+                logger.info(f"Groq client initialized with model: {self.groq_model}")
             except Exception as e:
                 logger.warning(f"Could not initialize Groq client: {e}")
 
