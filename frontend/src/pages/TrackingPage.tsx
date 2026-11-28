@@ -303,6 +303,39 @@ export const TrackingPage: React.FC<TrackingPageProps> = ({ language }) => {
                     GPS Coordinates: {selectedComplaint.latitude.toFixed(4)}, {selectedComplaint.longitude.toFixed(4)}
                   </div>
                 )}
+
+                {/* Photo Evidence if attached */}
+                {selectedComplaint.photo_url && (
+                  <div className="p-3.5 rounded-xl border border-border bg-background space-y-2">
+                    <span className="font-bold text-xs text-primary block">Attached Photo Evidence:</span>
+                    <div className="flex items-start gap-3">
+                      <img
+                        src={selectedComplaint.photo_url}
+                        alt="Evidence"
+                        className="w-24 h-24 object-cover rounded-lg border border-border shrink-0 shadow-xs"
+                      />
+                      <div className="text-xs space-y-1">
+                        <span className="font-semibold text-charcoal block">
+                          Visual Classification: {selectedComplaint.photo_category || 'Evidence Image'}
+                        </span>
+                        {selectedComplaint.photo_description && (
+                          <p className="text-muted text-[11px] italic">
+                            "{selectedComplaint.photo_description}"
+                          </p>
+                        )}
+                        {selectedComplaint.photo_mismatch ? (
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                            Category Mismatch Flagged
+                          </span>
+                        ) : (
+                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            Evidence Corroborated
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Simulated Status Transition Controls for Hackathon Evaluators */}

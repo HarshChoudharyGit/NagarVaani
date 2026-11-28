@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { 
   Mic, MicOff, AlertTriangle, ArrowRight, CheckCircle2, RotateCcw, 
-  Volume2, HelpCircle, Check, Loader2, Sparkles, Activity, Globe2, Radio
+  Volume2, HelpCircle, Check, Loader2, Sparkles, Activity, Globe2, Radio,
+  Camera, Upload, Image as ImageIcon, X, AlertCircle
 } from 'lucide-react';
-import { Language, ComplaintAnalysis, Complaint } from '../types';
+import { Language, ComplaintAnalysis, Complaint, PhotoUploadResult } from '../types';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import { api } from '../services/api';
 import { LocationPicker } from '../components/LocationPicker';
@@ -40,6 +41,13 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
   const [reviewLng, setReviewLng] = useState<number | null>(null);
   const [reviewDept, setReviewDept] = useState('');
   const [reviewPriority, setReviewPriority] = useState('medium');
+
+  // Feature 1: Photo Evidence state
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoAnalysis, setPhotoAnalysis] = useState<PhotoUploadResult | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const {
     isListening,
@@ -119,6 +127,53 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     }
   };
 
+  // Handle Photo Evidence Upload & Vision Analysis
+  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setPhotoError(null);
+
+    // Validate size (< 8MB)
+    if (file.size > 8 * 1024 * 1024) {
+      setPhotoError('Image file is too large. Maximum allowed size is 8 MB.');
+      return;
+    }
+
+    // Validate type
+    const validTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!validTypes.includes(file.type)) {
+      setPhotoError('Invalid image format. Supported formats: JPG, PNG, WEBP.');
+      return;
+    }
+
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    setPhotoUploading(true);
+
+    try {
+      const result = await api.uploadPhoto(file, reviewCategory);
+      setPhotoAnalysis(result);
+    } catch (err: any) {
+      setPhotoError(err.message || 'Vision analysis failed');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
+  const handleRemovePhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setPhotoAnalysis(null);
+    setPhotoError(null);
+  };
+
+  const handleApplySuggestedCategory = () => {
+    if (photoAnalysis?.suggested_category) {
+      setReviewCategory(photoAnalysis.suggested_category);
+    }
+  };
+
   // Submit missing information
   const handleClarifySubmit = () => {
     if (!clarifyAnswer.trim()) {
@@ -155,6 +210,10 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
         longitude: reviewLng,
         department: reviewDept,
         priority: reviewPriority,
+        photo_url: photoAnalysis?.photo_url || null,
+        photo_category: photoAnalysis?.detected_category || null,
+        photo_description: photoAnalysis?.description || null,
+        photo_mismatch: photoAnalysis ? !photoAnalysis.category_match : false,
       };
 
       const complaint = await api.createComplaint(payload);
@@ -179,6 +238,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     setAnalysis(null);
     setSubmittedComplaint(null);
     setErrorMessage(null);
+    handleRemovePhoto();
     setStep('record');
     setRecordingState('ready_to_listen');
   };
@@ -235,7 +295,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
         <div className="flex items-center justify-between text-xs font-semibold text-muted mb-2">
           <span className={step === 'record' || step === 'analyzing' ? 'text-primary font-bold' : ''}>1. Voice Input</span>
           <span className={step === 'clarify' ? 'text-primary font-bold' : ''}>2. Clarify</span>
-          <span className={step === 'review' ? 'text-primary font-bold' : ''}>3. Review & Map</span>
+          <span className={step === 'review' ? 'text-primary font-bold' : ''}>3. Review, Photo & Map</span>
           <span className={step === 'submitted' ? 'text-primary font-bold' : ''}>4. Reference ID</span>
         </div>
         <div className="h-1.5 w-full bg-border rounded-full overflow-hidden">
@@ -289,7 +349,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
           {/* Large Voice Recording Interface */}
           <div className="bg-white border border-border rounded-2xl p-8 text-center space-y-6 shadow-xs">
             
-            {/* Real Audio Waveform / Level Meter (Active ONLY when listening) */}
+            {/* Real Audio Waveform / Level Meter */}
             <div className="h-8 flex items-center justify-center gap-1.5">
               {isListening ? (
                 <>
@@ -342,7 +402,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               </button>
             </div>
 
-            {/* Live Transcript Display with editability */}
+            {/* Live Transcript Display */}
             <div className="min-h-[90px] p-4 rounded-xl bg-background border border-border text-left">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[11px] font-bold text-muted uppercase tracking-wider">
@@ -437,7 +497,6 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
             </p>
           </div>
 
-          {/* Extracted snapshot */}
           <div className="p-4 rounded-xl bg-background border border-border space-y-2 text-xs">
             <div>
               <span className="font-semibold text-muted">Original Spoken Statement: </span>
@@ -517,7 +576,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
         </div>
       )}
 
-      {/* ================= SCREEN 4: COMPLAINT REVIEW & LOCATION MAP ================= */}
+      {/* ================= SCREEN 4: COMPLAINT REVIEW, PHOTO EVIDENCE & LOCATION MAP ================= */}
       {step === 'review' && (
         <div className="space-y-6">
           <div className="space-y-1">
@@ -525,7 +584,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               Review Civic Complaint
             </h2>
             <p className="text-xs sm:text-sm text-muted">
-              Verify the structured details and location pin before final submission.
+              Verify structured details, attach photo evidence, and inspect the location pin before submission.
             </p>
           </div>
 
@@ -597,6 +656,111 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               </div>
             </div>
 
+            {/* ================= FEATURE 1: PHOTO EVIDENCE MODULE ================= */}
+            <div className="p-5 rounded-xl border border-border bg-background/40 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Camera className="w-5 h-5 text-accent" />
+                  <h3 className="font-bold text-sm text-primary uppercase tracking-wider">
+                    Photo Evidence Analysis
+                  </h3>
+                </div>
+                <span className="text-[11px] text-muted">JPG, PNG, WEBP (Max 8MB)</span>
+              </div>
+
+              {photoError && (
+                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{photoError}</span>
+                </div>
+              )}
+
+              {/* Upload Input or Thumbnail Preview */}
+              {!photoPreview ? (
+                <label className="border-2 border-dashed border-border hover:border-primary rounded-xl p-6 flex flex-col items-center justify-center cursor-pointer transition-colors bg-white">
+                  <Upload className="w-8 h-8 text-accent mb-2" />
+                  <span className="text-xs font-semibold text-primary">Upload Complaint Photograph</span>
+                  <span className="text-[11px] text-muted mt-0.5">Click or drag photo evidence of the civic issue</span>
+                  <input
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    onChange={handlePhotoSelect}
+                    className="hidden"
+                  />
+                </label>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex items-start gap-4 p-3 bg-white border border-border rounded-xl">
+                    <img
+                      src={photoPreview}
+                      alt="Civic evidence"
+                      className="w-24 h-24 object-cover rounded-lg border border-border shrink-0"
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-primary truncate">
+                          {photoFile?.name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleRemovePhoto}
+                          className="text-muted hover:text-red-600 p-1 rounded-md"
+                          title="Remove photo"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {photoUploading ? (
+                        <div className="flex items-center gap-2 text-xs text-accent py-2">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Analyzing image with Vision Engine...</span>
+                        </div>
+                      ) : photoAnalysis ? (
+                        <div className="space-y-1 text-xs">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-charcoal">Visual Category:</span>
+                            <span className="px-2 py-0.5 rounded bg-secondary text-primary font-bold text-[11px]">
+                              {photoAnalysis.detected_category}
+                            </span>
+                            <span className="text-muted text-[10px]">
+                              ({Math.round(photoAnalysis.confidence * 100)}% confidence • {photoAnalysis.method})
+                            </span>
+                          </div>
+                          <p className="text-muted text-[11px] italic">
+                            "{photoAnalysis.description}"
+                          </p>
+                        </div>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Category Mismatch Warning Banner */}
+                  {photoAnalysis && !photoAnalysis.category_match && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="font-bold block">Photo Evidence Mismatch Detected:</span>
+                          <p className="mt-0.5 leading-relaxed">{photoAnalysis.mismatch_warning}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleApplySuggestedCategory}
+                          className="px-3 py-1.5 rounded-lg bg-amber-600 text-white font-semibold text-xs hover:bg-amber-700"
+                        >
+                          Switch Category to "{photoAnalysis.suggested_category}"
+                        </button>
+                        <span className="text-muted text-[11px]">or keep current "{reviewCategory}"</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Location Verification Module */}
             <div>
               <LocationPicker
@@ -631,7 +795,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               <button
                 type="button"
                 onClick={handleConfirmComplaint}
-                disabled={isSubmitting}
+                disabled={isSubmitting || photoUploading}
                 className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary text-white text-xs font-semibold hover:bg-primary-light disabled:opacity-50 transition-colors shadow-sm"
               >
                 {isSubmitting ? (
@@ -652,7 +816,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
         </div>
       )}
 
-      {/* ================= SCREEN 5: CONFIRMATION WITH TTS ================= */}
+      {/* ================= SCREEN 5: CONFIRMATION WITH TTS & PHOTO PREVIEW ================= */}
       {step === 'submitted' && submittedComplaint && (
         <div className="bg-white border border-border rounded-2xl p-8 sm:p-10 space-y-8 shadow-xs text-center">
           
@@ -668,7 +832,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               Complaint Successfully Logged
             </h2>
             <p className="text-xs sm:text-sm text-muted max-w-md mx-auto">
-              Your voice complaint has been recorded in the local municipal demonstration database.
+              Your voice complaint and verified photo evidence have been recorded in the local municipal database.
             </p>
           </div>
 
@@ -686,6 +850,20 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
             <div className="text-xs text-muted">
               Location: {submittedComplaint.landmark || submittedComplaint.area || submittedComplaint.city}
             </div>
+
+            {/* Attached Photo Evidence preview */}
+            {submittedComplaint.photo_url && (
+              <div className="pt-2 border-t border-secondary/50 flex items-center justify-center gap-2">
+                <img
+                  src={submittedComplaint.photo_url}
+                  alt="Attached evidence"
+                  className="w-12 h-12 object-cover rounded-lg border border-border"
+                />
+                <span className="text-[11px] text-muted">
+                  Photo evidence verified & attached
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Speech Readout trigger */}

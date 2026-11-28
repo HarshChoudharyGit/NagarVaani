@@ -1,5 +1,5 @@
-from typing import List
-from fastapi import APIRouter, Depends, HTTPException, Query
+from typing import List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, Form
 from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.complaint import Complaint, ComplaintStatusHistory, generate_reference_id
@@ -9,11 +9,41 @@ from app.schemas.complaint import (
     ComplaintCreate,
     ComplaintResponse,
     ComplaintDetailResponse,
-    StatusUpdateRequest
+    StatusUpdateRequest,
+    PhotoUploadResponse
 )
 from app.services.ai_service import ai_service
+from app.services.vision_service import vision_service
 
 router = APIRouter(prefix="/complaints", tags=["Complaints"])
+
+@router.post("/upload-photo", response_model=PhotoUploadResponse)
+async def upload_photo(
+    file: UploadFile = File(...),
+    voice_category: Optional[str] = Form(None)
+):
+    """
+    Validate and analyze uploaded civic problem photograph.
+    Extracts category and detects potential mismatches with the voice complaint.
+    """
+    content = await file.read()
+    is_valid, err_msg = vision_service.validate_file(file.filename, content, file.content_type)
+    if not is_valid:
+        raise HTTPException(status_code=400, detail=err_msg)
+
+    relative_url, _ = vision_service.save_image(file.filename, content)
+    analysis = vision_service.analyze_image(content, file.filename, voice_category)
+
+    return PhotoUploadResponse(
+        photo_url=relative_url,
+        detected_category=analysis["detected_category"],
+        description=analysis["description"],
+        confidence=analysis["confidence"],
+        category_match=analysis["category_match"],
+        mismatch_warning=analysis["mismatch_warning"],
+        suggested_category=analysis["suggested_category"],
+        method=analysis["method"]
+    )
 
 @router.post("/analyze", response_model=ComplaintAnalyzeResponse)
 def analyze_complaint(request: ComplaintAnalyzeRequest):
@@ -45,7 +75,11 @@ def create_complaint(data: ComplaintCreate, db: Session = Depends(get_db)):
         department=data.department,
         priority=data.priority or "medium",
         status="Received",
-        submission_type="demo_submission"
+        submission_type="demo_submission",
+        photo_url=data.photo_url,
+        photo_category=data.photo_category,
+        photo_description=data.photo_description,
+        photo_mismatch=1 if data.photo_mismatch else 0
     )
     db.add(new_complaint)
     db.commit()

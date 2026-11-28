@@ -1,4 +1,4 @@
-import { Complaint, ComplaintAnalysis, CreateComplaintPayload, WelfareAnalysis } from '../types';
+import { Complaint, ComplaintAnalysis, CreateComplaintPayload, WelfareAnalysis, PhotoUploadResult } from '../types';
 
 const API_BASE = '/api';
 
@@ -18,6 +18,24 @@ export const api = {
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.detail || 'Failed to analyze complaint');
+    }
+    return res.json();
+  },
+
+  async uploadPhoto(file: File, voiceCategory?: string): Promise<PhotoUploadResult> {
+    const formData = new FormData();
+    formData.append('file', file);
+    if (voiceCategory) {
+      formData.append('voice_category', voiceCategory);
+    }
+
+    const res = await fetch(`${API_BASE}/complaints/upload-photo`, {
+      method: 'POST',
+      body: formData,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Photo upload failed');
     }
     return res.json();
   },

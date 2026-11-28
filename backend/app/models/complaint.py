@@ -33,6 +33,12 @@ class Complaint(Base):
     status = Column(String(32), default="Received", index=True)
     submission_type = Column(String(32), default="demo_submission")
     
+    # Photo Evidence
+    photo_url = Column(String(256), nullable=True)
+    photo_category = Column(String(64), nullable=True)
+    photo_description = Column(Text, nullable=True)
+    photo_mismatch = Column(Integer, default=0)
+
     # Timestamps
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = Column(DateTime, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))

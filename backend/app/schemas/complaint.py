@@ -32,6 +32,20 @@ class ComplaintCreate(BaseModel):
     longitude: Optional[float] = None
     department: str
     priority: Optional[str] = "medium"
+    photo_url: Optional[str] = None
+    photo_category: Optional[str] = None
+    photo_description: Optional[str] = None
+    photo_mismatch: Optional[bool] = False
+
+class PhotoUploadResponse(BaseModel):
+    photo_url: str
+    detected_category: str
+    description: str
+    confidence: float
+    category_match: bool
+    mismatch_warning: Optional[str]
+    suggested_category: str
+    method: str
 
 class StatusHistoryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -58,6 +72,10 @@ class ComplaintResponse(BaseModel):
     priority: str
     status: str
     submission_type: str
+    photo_url: Optional[str] = None
+    photo_category: Optional[str] = None
+    photo_description: Optional[str] = None
+    photo_mismatch: Optional[bool] = False
     created_at: datetime
     updated_at: datetime
 

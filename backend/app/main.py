@@ -1,6 +1,8 @@
 import logging
+from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.database.session import engine, Base
@@ -8,6 +10,10 @@ from app.routes import health, complaints, welfare
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("nagarvaani")
+
+# Ensure uploads directory exists
+uploads_dir = Path("uploads")
+uploads_dir.mkdir(parents=True, exist_ok=True)
 
 # Initialize database tables
 Base.metadata.create_all(bind=engine)
@@ -24,6 +30,9 @@ app = FastAPI(
     description="NagarVaani Voice-First Civic Assistance Platform API",
     lifespan=lifespan
 )
+
+# Serve uploaded evidence photographs
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 # CORS Middleware
 app.add_middleware(

@@ -39,6 +39,10 @@ export interface Complaint {
   priority: string;
   status: 'Received' | 'Under Review' | 'In Progress' | 'Resolved' | 'Rejected' | string;
   submission_type: string;
+  photo_url?: string | null;
+  photo_category?: string | null;
+  photo_description?: string | null;
+  photo_mismatch?: boolean;
   created_at: string;
   updated_at: string;
   status_history?: StatusHistoryItem[];
@@ -56,6 +60,21 @@ export interface CreateComplaintPayload {
   longitude?: number | null;
   department: string;
   priority?: string;
+  photo_url?: string | null;
+  photo_category?: string | null;
+  photo_description?: string | null;
+  photo_mismatch?: boolean;
+}
+
+export interface PhotoUploadResult {
+  photo_url: string;
+  detected_category: string;
+  description: string;
+  confidence: number;
+  category_match: boolean;
+  mismatch_warning: string | null;
+  suggested_category: string;
+  method: string;
 }
 
 export interface WelfareAnalysis {
