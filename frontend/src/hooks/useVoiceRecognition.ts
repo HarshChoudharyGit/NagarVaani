@@ -6,16 +6,30 @@ interface IWindow extends Window {
   SpeechRecognition?: any;
 }
 
+export type RecordingState = 
+  | 'ready_to_listen'
+  | 'listening'
+  | 'processing'
+  | 'asking_info'
+  | 'ready_for_review'
+  | 'complaint_submitted';
+
 export function useVoiceRecognition(language: Language = 'hi-IN') {
   const [isListening, setIsListening] = useState(false);
+  const [recordingState, setRecordingState] = useState<RecordingState>('ready_to_listen');
   const [transcript, setTranscript] = useState('');
   const [interimTranscript, setInterimTranscript] = useState('');
   const [duration, setDuration] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [isSupported, setIsSupported] = useState(true);
+  const [audioLevel, setAudioLevel] = useState<number>(0);
 
   const recognitionRef = useRef<any>(null);
   const timerRef = useRef<any>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const animFrameRef = useRef<number | null>(null);
 
   // Check Web Speech API availability
   useEffect(() => {
@@ -40,6 +54,61 @@ export function useVoiceRecognition(language: Language = 'hi-IN') {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, [isListening]);
+
+  // Clean up Web Audio stream
+  const stopAudioAnalyser = useCallback(() => {
+    if (animFrameRef.current) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
+    }
+    if (audioContextRef.current && audioContextRef.current.state !== 'closed') {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    setAudioLevel(0);
+  }, []);
+
+  // Start real microphone analyser for live waveform
+  const startAudioAnalyser = useCallback(async () => {
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioCtx();
+      audioContextRef.current = ctx;
+
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyserRef.current = analyser;
+
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const updateLevel = () => {
+        if (!analyserRef.current) return;
+        analyserRef.current.getByteFrequencyData(dataArray);
+        let sum = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+          sum += dataArray[i];
+        }
+        const avg = sum / dataArray.length;
+        // Normalize between 0 and 100
+        setAudioLevel(Math.min(100, Math.round((avg / 128) * 100)));
+        animFrameRef.current = requestAnimationFrame(updateLevel);
+      };
+      updateLevel();
+    } catch (e) {
+      // Audio stream is optional visual enhancement; fail silently if user blocked mediaDevices
+      console.warn('Microphone audio analyser unavailable:', e);
+    }
+  }, []);
 
   const startListening = useCallback(() => {
     setError(null);
@@ -66,7 +135,9 @@ export function useVoiceRecognition(language: Language = 'hi-IN') {
 
       recognition.onstart = () => {
         setIsListening(true);
+        setRecordingState('listening');
         setError(null);
+        startAudioAnalyser();
       };
 
       recognition.onresult = (event: any) => {
@@ -97,10 +168,12 @@ export function useVoiceRecognition(language: Language = 'hi-IN') {
           setError(`Speech recognition notice: ${event.error}. You can also type your complaint.`);
         }
         setIsListening(false);
+        stopAudioAnalyser();
       };
 
       recognition.onend = () => {
         setIsListening(false);
+        stopAudioAnalyser();
       };
 
       recognition.start();
@@ -109,24 +182,28 @@ export function useVoiceRecognition(language: Language = 'hi-IN') {
       console.error('Failed to start speech recognition:', err);
       setError('Could not access microphone. Please use text input.');
       setIsListening(false);
+      stopAudioAnalyser();
     }
-  }, [language]);
+  }, [language, startAudioAnalyser, stopAudioAnalyser]);
 
   const stopListening = useCallback(() => {
     if (recognitionRef.current) {
       recognitionRef.current.stop();
       setIsListening(false);
+      stopAudioAnalyser();
     }
-  }, []);
+  }, [stopAudioAnalyser]);
 
   const resetTranscript = useCallback(() => {
     setTranscript('');
     setInterimTranscript('');
     setDuration(0);
     setError(null);
-  }, []);
+    setRecordingState('ready_to_listen');
+    stopAudioAnalyser();
+  }, [stopAudioAnalyser]);
 
-  // Text-To-Speech reader
+  // Enhanced SpeechSynthesis Voice Reader with Indian accent selection
   const speakText = useCallback((text: string, lang: string = 'hi-IN') => {
     if (!('speechSynthesis' in window)) return;
     try {
@@ -135,6 +212,20 @@ export function useVoiceRecognition(language: Language = 'hi-IN') {
       utterance.lang = lang === 'en-IN' ? 'en-IN' : 'hi-IN';
       utterance.rate = 0.95;
       utterance.pitch = 1.0;
+
+      // Match best regional voice if available
+      const voices = window.speechSynthesis.getVoices();
+      if (voices && voices.length > 0) {
+        const targetLangPrefix = lang === 'en-IN' ? 'en' : 'hi';
+        const matchedVoice = voices.find(v => 
+          (lang === 'hi-IN' && (v.lang.startsWith('hi') || v.name.toLowerCase().includes('hindi') || v.name.toLowerCase().includes('india'))) ||
+          (lang === 'en-IN' && (v.lang === 'en-IN' || v.name.toLowerCase().includes('india')))
+        );
+        if (matchedVoice) {
+          utterance.voice = matchedVoice;
+        }
+      }
+
       window.speechSynthesis.speak(utterance);
     } catch (e) {
       console.warn('Text-to-speech failed:', e);
@@ -143,10 +234,13 @@ export function useVoiceRecognition(language: Language = 'hi-IN') {
 
   return {
     isListening,
+    recordingState,
+    setRecordingState,
     transcript,
     setTranscript,
     interimTranscript,
     duration,
+    audioLevel,
     error,
     isSupported,
     startListening,

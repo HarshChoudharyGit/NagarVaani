@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
-import { Mic, MicOff, Send, AlertTriangle, ArrowRight, CheckCircle2, RotateCcw, Volume2, Edit3, HelpCircle, Check, Loader2 } from 'lucide-react';
+import { 
+  Mic, MicOff, AlertTriangle, ArrowRight, CheckCircle2, RotateCcw, 
+  Volume2, HelpCircle, Check, Loader2, Sparkles, Activity, Globe2, Radio
+} from 'lucide-react';
 import { Language, ComplaintAnalysis, Complaint } from '../types';
 import { useVoiceRecognition } from '../hooks/useVoiceRecognition';
 import { api } from '../services/api';
@@ -12,20 +15,22 @@ interface VoiceAssistantPageProps {
 
 type Step = 'record' | 'analyzing' | 'clarify' | 'review' | 'submitted';
 
-export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language }) => {
+export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language: initialLang }) => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
-  // Primary states
+  // Local language switcher for voice page
+  const [currentLang, setCurrentLang] = useState<Language>(initialLang);
+
+  // Workflow states
   const [step, setStep] = useState<Step>('record');
-  const [manualText, setManualText] = useState('');
   const [clarifyAnswer, setClarifyAnswer] = useState('');
   const [analysis, setAnalysis] = useState<ComplaintAnalysis | null>(null);
   const [submittedComplaint, setSubmittedComplaint] = useState<Complaint | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Editable review fields
+  // Review state fields
   const [reviewCategory, setReviewCategory] = useState('');
   const [reviewDescription, setReviewDescription] = useState('');
   const [reviewLandmark, setReviewLandmark] = useState('');
@@ -38,23 +43,41 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
 
   const {
     isListening,
+    recordingState,
+    setRecordingState,
     transcript,
     setTranscript,
     interimTranscript,
     duration,
+    audioLevel,
     error: voiceError,
-    isSupported,
     startListening,
     stopListening,
     resetTranscript,
     speakText,
-  } = useVoiceRecognition(language);
+  } = useVoiceRecognition(currentLang);
 
   // Quick preset loader for hackathon scenario demonstration
   const handleLoadDemoScenario = () => {
     const demo = "Meri gali mein Hanuman Mandir ke paas streetlight teen din se kharab hai.";
     setTranscript(demo);
-    setManualText(demo);
+  };
+
+  // State text badge mapping
+  const getRecordingStateBadge = () => {
+    switch (step) {
+      case 'record':
+        if (isListening) return { text: 'Listening', color: 'bg-accent/15 text-accent border-accent/30', pulse: true };
+        return { text: 'Ready to listen', color: 'bg-emerald-50 text-emerald-800 border-emerald-200', pulse: false };
+      case 'analyzing':
+        return { text: 'Processing request', color: 'bg-blue-50 text-blue-800 border-blue-200', pulse: true };
+      case 'clarify':
+        return { text: 'Asking for additional information', color: 'bg-amber-50 text-amber-800 border-amber-200', pulse: false };
+      case 'review':
+        return { text: 'Ready for review', color: 'bg-purple-50 text-purple-800 border-purple-200', pulse: false };
+      case 'submitted':
+        return { text: 'Complaint submitted', color: 'bg-emerald-50 text-emerald-800 border-emerald-200', pulse: false };
+    }
   };
 
   // Trigger analysis
@@ -65,9 +88,10 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     }
     setErrorMessage(null);
     setStep('analyzing');
+    setRecordingState('processing');
 
     try {
-      const result = await api.analyzeComplaint(textToAnalyze, language);
+      const result = await api.analyzeComplaint(textToAnalyze, currentLang);
       setAnalysis(result);
 
       // Pre-fill review fields
@@ -79,17 +103,19 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
       setReviewDept(result.department);
       setReviewPriority(result.priority || 'medium');
 
-      // Check if missing fields requiring clarification
+      // Check if missing fields require clarification
       if (result.missing_fields && result.missing_fields.length > 0 && result.follow_up_question) {
         setStep('clarify');
-        // Optionally read aloud the follow up question
-        speakText(result.follow_up_question, language);
+        setRecordingState('asking_info');
+        speakText(result.follow_up_question, currentLang);
       } else {
         setStep('review');
+        setRecordingState('ready_for_review');
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Error communicating with AI service');
       setStep('record');
+      setRecordingState('ready_to_listen');
     }
   };
 
@@ -97,6 +123,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
   const handleClarifySubmit = () => {
     if (!clarifyAnswer.trim()) {
       setStep('review');
+      setRecordingState('ready_for_review');
       return;
     }
 
@@ -107,6 +134,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     }
     setClarifyAnswer('');
     setStep('review');
+    setRecordingState('ready_for_review');
   };
 
   // Final confirmation submission to backend
@@ -117,9 +145,9 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
     try {
       const payload = {
         category: reviewCategory,
-        original_transcript: transcript || manualText,
+        original_transcript: transcript,
         description: reviewDescription,
-        language: language,
+        language: currentLang,
         landmark: reviewLandmark || null,
         city: reviewCity || 'Prayagraj',
         area: reviewArea || null,
@@ -132,13 +160,14 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
       const complaint = await api.createComplaint(payload);
       setSubmittedComplaint(complaint);
       setStep('submitted');
+      setRecordingState('complaint_submitted');
       setIsSubmitting(false);
 
       // Speak confirmation
-      const confirmationMsg = language === 'en-IN'
+      const confirmationMsg = currentLang === 'en-IN'
         ? `Your complaint for ${complaint.category} has been registered with reference ID ${complaint.reference_id}.`
         : `Aapki ${complaint.category} ki shikayat darj ho chuki hai. Reference ID hai ${complaint.reference_id}.`;
-      speakText(confirmationMsg, language);
+      speakText(confirmationMsg, currentLang);
     } catch (err: any) {
       setIsSubmitting(false);
       setErrorMessage(err.message || 'Failed to submit complaint');
@@ -147,20 +176,64 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
 
   const handleStartNew = () => {
     resetTranscript();
-    setManualText('');
     setAnalysis(null);
     setSubmittedComplaint(null);
     setErrorMessage(null);
     setStep('record');
+    setRecordingState('ready_to_listen');
   };
+
+  const stateBadge = getRecordingStateBadge();
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-8">
       
-      {/* Step Progress Bar */}
+      {/* Top Status & Language Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-border">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold text-muted">Status:</span>
+          <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full border ${stateBadge.color}`}>
+            <span className={`w-2 h-2 rounded-full ${stateBadge.pulse ? 'bg-current animate-ping' : 'bg-current'}`} />
+            <span>{stateBadge.text}</span>
+          </span>
+        </div>
+
+        {/* Local language selection */}
+        <div className="flex items-center gap-2">
+          <Globe2 className="w-3.5 h-3.5 text-muted" />
+          <div className="flex bg-white border border-border rounded-lg p-0.5 text-xs">
+            <button
+              onClick={() => setCurrentLang('hi-IN')}
+              className={`px-2.5 py-0.5 rounded font-medium transition-all ${
+                currentLang === 'hi-IN' ? 'bg-primary text-white shadow-xs' : 'text-muted hover:text-charcoal'
+              }`}
+            >
+              हिन्दी
+            </button>
+            <button
+              onClick={() => setCurrentLang('en-IN')}
+              className={`px-2.5 py-0.5 rounded font-medium transition-all ${
+                currentLang === 'en-IN' ? 'bg-primary text-white shadow-xs' : 'text-muted hover:text-charcoal'
+              }`}
+            >
+              English
+            </button>
+            <button
+              onClick={() => setCurrentLang('hinglish')}
+              className={`px-2.5 py-0.5 rounded font-medium transition-all ${
+                currentLang === 'hinglish' ? 'bg-primary text-white shadow-xs' : 'text-muted hover:text-charcoal'
+              }`}
+            >
+              Hinglish
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Workflow Step Progress Bar */}
       <div className="mb-8">
         <div className="flex items-center justify-between text-xs font-semibold text-muted mb-2">
-          <span className={step === 'record' || step === 'analyzing' ? 'text-primary font-bold' : ''}>1. Record Voice</span>
+          <span className={step === 'record' || step === 'analyzing' ? 'text-primary font-bold' : ''}>1. Voice Input</span>
           <span className={step === 'clarify' ? 'text-primary font-bold' : ''}>2. Clarify</span>
           <span className={step === 'review' ? 'text-primary font-bold' : ''}>3. Review & Map</span>
           <span className={step === 'submitted' ? 'text-primary font-bold' : ''}>4. Reference ID</span>
@@ -194,7 +267,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               Voice Complaint Assistant
             </h2>
             <p className="text-xs sm:text-sm text-muted">
-              Tap the microphone to speak, or use the quick demo sample below.
+              Tap the microphone to speak your complaint naturally.
             </p>
           </div>
 
@@ -215,10 +288,36 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
 
           {/* Large Voice Recording Interface */}
           <div className="bg-white border border-border rounded-2xl p-8 text-center space-y-6 shadow-xs">
-            <div className="relative inline-block">
-              {isListening && (
-                <div className="absolute -inset-4 rounded-full bg-accent/20 animate-ping" />
+            
+            {/* Real Audio Waveform / Level Meter (Active ONLY when listening) */}
+            <div className="h-8 flex items-center justify-center gap-1.5">
+              {isListening ? (
+                <>
+                  <div className="flex items-center gap-1">
+                    {[15, 35, 60, 90, 75, 45, 80, 50, 30].map((baseHeight, i) => {
+                      const dynamicHeight = Math.max(12, Math.min(32, Math.round((baseHeight * (audioLevel + 30)) / 100)));
+                      return (
+                        <span
+                          key={i}
+                          className="w-1.5 rounded-full bg-accent transition-all duration-75"
+                          style={{ height: `${dynamicHeight}px` }}
+                        />
+                      );
+                    })}
+                  </div>
+                  <span className="text-[11px] font-mono font-bold text-accent ml-2">
+                    {duration}s
+                  </span>
+                </>
+              ) : (
+                <span className="text-xs text-muted flex items-center gap-1">
+                  <Radio className="w-3.5 h-3.5 text-muted" />
+                  <span>Microphone idle</span>
+                </span>
               )}
+            </div>
+
+            <div className="relative inline-block">
               <button
                 type="button"
                 onClick={isListening ? stopListening : startListening}
@@ -243,21 +342,16 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               </button>
             </div>
 
-            {/* Status and Timer */}
-            <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-background border border-border">
-                <span className={`w-2 h-2 rounded-full ${isListening ? 'bg-accent animate-pulse' : 'bg-muted'}`} />
-                <span>{isListening ? `Listening... (${duration}s)` : 'Ready to listen'}</span>
-                <span className="text-muted">|</span>
-                <span className="text-primary font-mono uppercase">{language}</span>
-              </div>
-            </div>
-
-            {/* Live Transcript Display */}
+            {/* Live Transcript Display with editability */}
             <div className="min-h-[90px] p-4 rounded-xl bg-background border border-border text-left">
-              <span className="text-[11px] font-bold text-muted uppercase tracking-wider block mb-1">
-                Live Voice Transcript
-              </span>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[11px] font-bold text-muted uppercase tracking-wider">
+                  Live Voice Transcript
+                </span>
+                {transcript && (
+                  <span className="text-[10px] text-muted font-mono">{transcript.length} chars</span>
+                )}
+              </div>
               <p className="text-sm text-charcoal font-medium leading-relaxed">
                 {transcript ? (
                   <>
@@ -278,10 +372,10 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               </p>
             )}
 
-            {/* Manual Text Fallback */}
+            {/* Manual Text Fallback / Editor */}
             <div className="pt-2 border-t border-border text-left">
               <label className="block text-xs font-semibold text-charcoal mb-1">
-                Manual Text Fallback (or edit transcript):
+                Editable Transcript / Manual Text Fallback:
               </label>
               <textarea
                 rows={2}
@@ -323,7 +417,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
           <Loader2 className="w-10 h-10 text-primary animate-spin mx-auto" />
           <h3 className="font-bold text-lg text-primary font-['Manrope']">Understanding Civic Complaint...</h3>
           <p className="text-xs text-muted max-w-sm mx-auto">
-            Extracting civic category, duration, landmark, and responsible municipal department using AI intent engine.
+            Extracting category, duration, landmark, and department using Groq LLM / deterministic fallback engine.
           </p>
         </div>
       )}
@@ -333,13 +427,13 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
         <div className="bg-white border border-border rounded-2xl p-6 sm:p-8 space-y-6 shadow-xs">
           <div>
             <span className="text-xs font-bold text-accent uppercase tracking-wider block mb-1">
-              Follow-up Clarification
+              Conversational Follow-Up
             </span>
             <h2 className="text-xl sm:text-2xl font-bold text-primary font-['Manrope']">
               A Little More Information Needed
             </h2>
             <p className="text-xs text-muted mt-1">
-              Our assistant identified the category as <strong>{analysis.category}</strong>, but needs a location detail.
+              Our assistant recognized the category as <strong>{analysis.category}</strong>, but requires location clarification.
             </p>
           </div>
 
@@ -350,7 +444,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               <span className="italic text-charcoal">"{transcript}"</span>
             </div>
             <div>
-              <span className="font-semibold text-muted">Identified Department: </span>
+              <span className="font-semibold text-muted">Responsible Department: </span>
               <span className="text-primary font-medium">{analysis.department}</span>
             </div>
           </div>
@@ -364,11 +458,11 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               </span>
               <button
                 type="button"
-                onClick={() => speakText(analysis.follow_up_question || '', language)}
+                onClick={() => speakText(analysis.follow_up_question || '', currentLang)}
                 className="text-xs text-primary font-semibold flex items-center gap-1 hover:underline"
               >
                 <Volume2 className="w-3.5 h-3.5 text-accent" />
-                <span>Listen</span>
+                <span>Listen Aloud</span>
               </button>
             </div>
             <p className="text-sm font-semibold">{analysis.follow_up_question}</p>
@@ -401,14 +495,20 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
           <div className="flex justify-between pt-2">
             <button
               type="button"
-              onClick={() => setStep('record')}
+              onClick={() => {
+                setStep('record');
+                setRecordingState('ready_to_listen');
+              }}
               className="text-xs text-muted hover:text-charcoal font-semibold"
             >
               Back to Recording
             </button>
             <button
               type="button"
-              onClick={() => setStep('review')}
+              onClick={() => {
+                setStep('review');
+                setRecordingState('ready_for_review');
+              }}
               className="text-xs text-accent font-semibold hover:underline"
             >
               Skip and Review Directly →
@@ -493,11 +593,11 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
               {/* Original Voice Transcript Box */}
               <div className="p-3.5 rounded-xl bg-background border border-border text-xs">
                 <span className="font-bold text-muted block mb-1">Original Voice Transcript:</span>
-                <p className="italic text-charcoal">{transcript || manualText}</p>
+                <p className="italic text-charcoal">{transcript}</p>
               </div>
             </div>
 
-            {/* Screen 3 & 4 Location Verification Module */}
+            {/* Location Verification Module */}
             <div>
               <LocationPicker
                 initialLandmark={reviewLandmark}
@@ -519,7 +619,10 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
             <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-border">
               <button
                 type="button"
-                onClick={() => setStep('record')}
+                onClick={() => {
+                  setStep('record');
+                  setRecordingState('ready_to_listen');
+                }}
                 className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-border text-charcoal text-xs font-semibold hover:bg-secondary/40"
               >
                 ← Go Back and Edit
@@ -559,13 +662,13 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
 
           <div className="space-y-2">
             <span className="text-xs font-bold text-accent uppercase tracking-wider">
-              Registration Successful
+              Registration Confirmed
             </span>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-primary font-['Manrope']">
-              Demo Complaint Confirmed
+              Complaint Successfully Logged
             </h2>
             <p className="text-xs sm:text-sm text-muted max-w-md mx-auto">
-              Your voice complaint has been structured and recorded in the local municipal demonstration database.
+              Your voice complaint has been recorded in the local municipal demonstration database.
             </p>
           </div>
 
@@ -590,10 +693,10 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
             <button
               type="button"
               onClick={() => {
-                const msg = language === 'en-IN'
+                const msg = currentLang === 'en-IN'
                   ? `Your complaint for ${submittedComplaint.category} has been registered with reference ID ${submittedComplaint.reference_id}.`
                   : `Aapki ${submittedComplaint.category} ki shikayat darj ho chuki hai. Reference ID hai ${submittedComplaint.reference_id}.`;
-                speakText(msg, language);
+                speakText(msg, currentLang);
               }}
               className="px-4 py-2 rounded-lg bg-background border border-border text-primary text-xs font-semibold hover:bg-secondary/40 flex items-center gap-2"
             >
@@ -602,7 +705,7 @@ export const VoiceAssistantPage: React.FC<VoiceAssistantPageProps> = ({ language
             </button>
           </div>
 
-          {/* Demo Disclaimer required by Section 12 & 14 */}
+          {/* Demo Disclaimer */}
           <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs text-left max-w-lg mx-auto">
             <span className="font-bold block mb-1">Simulated Demonstration Disclaimer:</span>
             <p>
