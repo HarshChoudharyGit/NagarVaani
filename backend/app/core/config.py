@@ -1,5 +1,20 @@
 import os
+from pathlib import Path
 from pydantic import BaseModel
+
+# Automatically load .env if present (checks backend/ and root directories)
+try:
+    from dotenv import load_dotenv
+    root_env = Path(__file__).resolve().parent.parent.parent.parent / ".env"
+    backend_env = Path(__file__).resolve().parent.parent.parent / ".env"
+    if root_env.exists():
+        load_dotenv(dotenv_path=root_env)
+    elif backend_env.exists():
+        load_dotenv(dotenv_path=backend_env)
+    else:
+        load_dotenv()
+except ImportError:
+    pass
 
 class Settings(BaseModel):
     APP_NAME: str = "NagarVaani Backend"
