@@ -1,0 +1,70 @@
+export type Language = 'hi-IN' | 'en-IN' | 'hinglish';
+
+export interface ComplaintAnalysis {
+  category: string;
+  description: string;
+  landmark: string | null;
+  area: string | null;
+  city: string | null;
+  duration: string | null;
+  priority: string;
+  department: string;
+  language: string;
+  missing_fields: string[];
+  follow_up_question: string | null;
+  processing_mode: 'groq_llm' | 'deterministic_fallback' | string;
+}
+
+export interface StatusHistoryItem {
+  id: number;
+  previous_status: string | null;
+  new_status: string;
+  note: string | null;
+  created_at: string;
+}
+
+export interface Complaint {
+  id: number;
+  reference_id: string;
+  category: string;
+  original_transcript: string;
+  description: string;
+  language: string;
+  landmark: string | null;
+  city: string | null;
+  area: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  department: string;
+  priority: string;
+  status: 'Received' | 'Under Review' | 'In Progress' | 'Resolved' | 'Rejected' | string;
+  submission_type: string;
+  created_at: string;
+  updated_at: string;
+  status_history?: StatusHistoryItem[];
+}
+
+export interface CreateComplaintPayload {
+  category: string;
+  original_transcript: string;
+  description: string;
+  language?: string;
+  landmark?: string | null;
+  city?: string | null;
+  area?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  department: string;
+  priority?: string;
+}
+
+export interface WelfareAnalysis {
+  query: string;
+  matched_scheme: string;
+  department: string;
+  summary: string;
+  eligibility_criteria: string[];
+  required_documents: string[];
+  official_portal: string;
+  disclaimer: string;
+}
