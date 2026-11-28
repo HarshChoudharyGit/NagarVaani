@@ -26,11 +26,14 @@ class Complaint(Base):
     area = Column(String(128), nullable=True)
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
+    location_source = Column(String(32), default="manual")
     
     # Administration
     department = Column(String(64), nullable=False)
     priority = Column(String(32), default="medium")
+    priority_score = Column(Float, default=40.0)
     status = Column(String(32), default="Received", index=True)
+    cluster_id = Column(String(32), nullable=True, index=True)
     submission_type = Column(String(32), default="demo_submission")
     
     # Photo Evidence
@@ -54,6 +57,7 @@ class ComplaintStatusHistory(Base):
     complaint_id = Column(Integer, ForeignKey("complaints.id"), nullable=False, index=True)
     previous_status = Column(String(32), nullable=True)
     new_status = Column(String(32), nullable=False)
+    actor_id = Column(String(64), default="system")
     note = Column(Text, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 

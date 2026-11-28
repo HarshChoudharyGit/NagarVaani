@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Mic, ShieldQuestion, ListOrdered, Activity } from 'lucide-react';
+import { Mic, ShieldQuestion, ListOrdered, Activity, Route as RouteIcon, Box } from 'lucide-react';
 import { Language } from '../types';
 import { api } from '../services/api';
 
@@ -75,6 +75,32 @@ export const Navbar: React.FC<NavbarProps> = ({ language, onLanguageChange }) =>
             <Activity className="w-4 h-4 text-accent" />
             <span className="hidden sm:inline">Community Pulse</span>
             <span className="sm:hidden">Pulse</span>
+          </Link>
+
+          <Link
+            to="/route-optimizer"
+            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              location.pathname === '/route-optimizer'
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-charcoal hover:bg-secondary/60'
+            }`}
+          >
+            <RouteIcon className="w-4 h-4 text-accent" />
+            <span className="hidden lg:inline">Route Optimizer</span>
+            <span className="lg:hidden">Routes</span>
+          </Link>
+
+          <Link
+            to="/digital-twin"
+            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors flex items-center gap-1.5 ${
+              location.pathname === '/digital-twin'
+                ? 'bg-primary text-white shadow-sm'
+                : 'text-charcoal hover:bg-secondary/60'
+            }`}
+          >
+            <Box className="w-4 h-4 text-accent" />
+            <span className="hidden lg:inline">3D Twin</span>
+            <span className="lg:hidden">3D</span>
           </Link>
 
           <Link

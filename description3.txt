@@ -1,0 +1,868 @@
+# NagarVaani: Smart Routing Optimizer, 3D Civic Digital Twin & Record Engine
+
+**Project:** NagarVaani — AI-powered Civic Intelligence Platform  
+**Purpose:** Technical implementation specification for Google Antigravity  
+**Architecture:** React + TypeScript + FastAPI + SQLite + Groq  
+**Modules:** Smart Routing Optimizer, 3D Civic Digital Twin, Voice & Civic Record Engine
+
+---
+
+# 1. Product Overview
+
+NagarVaani is a citizen-to-municipality civic intelligence platform. It captures complaints through voice, text and images, converts them into structured civic records, identifies recurring issues, and helps municipal teams coordinate their resolution.
+
+This document specifies three interconnected modules:
+
+1. **Smart Routing Optimizer:** plans efficient routes for municipal field workers based on complaint locations, priority, department and workload.
+2. **3D Civic Digital Twin:** creates an interactive 3D representation of a neighbourhood with buildings, roads, landmarks, complaint locations and municipal activities.
+3. **Record Engine:** manages voice recordings, speech transcripts, structured complaints, photos, evidence, location data, status history and audit records.
+
+## 1.1 Core workflow
+
+Citizen reports an issue  
+→ Voice and evidence are captured  
+→ Record Engine creates a structured complaint  
+→ AI analyses and classifies the complaint  
+→ Municipal system groups and prioritises issues  
+→ Routing Optimizer creates field-worker routes  
+→ Digital Twin visualises the neighbourhood and assigned work  
+→ Field worker uploads resolution evidence  
+→ Record Engine stores the complete history  
+→ Citizen and officer can verify the result.
+
+## 1.2 Product principles
+
+- Every complaint must have a unique reference ID.
+- Every record must retain its original citizen input.
+- AI-generated information must be distinguishable from user-provided information.
+- Location information must have a source and confidence level.
+- Route recommendations must be explainable.
+- 3D visualisations must distinguish real map data from illustrative or simulated models.
+- No simulated municipal action should be presented as an actual government action.
+- Important changes must be recorded in an audit history.
+
+---
+
+# 2. Module A: Smart Routing Optimizer
+
+## 2.1 Objective
+
+The Smart Routing Optimizer helps municipal authorities plan field-worker visits to multiple civic complaints efficiently.
+
+Instead of assigning complaints independently, NagarVaani identifies nearby issues and creates an optimised sequence of visits.
+
+### Example scenario
+
+A municipal department receives these complaints:
+
+| Complaint | Issue | Location | Priority |
+|---|---|---|---|
+| NV-1001 | Garbage accumulation | Point A | High |
+| NV-1002 | Drainage blockage | Point B | High |
+| NV-1003 | Streetlight failure | Point C | Medium |
+| NV-1004 | Garbage accumulation | Point D | Medium |
+| NV-1005 | Pothole | Point E | High |
+
+The system has two sanitation workers, one electrical worker and one road-maintenance worker.
+
+The routing engine should:
+- Identify which worker can handle each issue.
+- Group compatible nearby jobs.
+- Calculate travel distances and estimated travel times.
+- Prioritise urgent complaints.
+- Respect worker capacity and working hours.
+- Produce a recommended visit sequence.
+- Display the route on a map and in the 3D Digital Twin.
+
+## 2.2 User roles
+
+**Municipal administrator**
+- Views all pending complaints.
+- Selects department and geographical area.
+- Starts route optimisation.
+- Approves suggested assignments.
+
+**Department supervisor**
+- Reviews department-specific jobs.
+- Assigns workers.
+- Reassigns tasks when required.
+
+**Field worker**
+- Views assigned tasks.
+- Opens navigation.
+- Updates job status.
+- Uploads before/after photos.
+- Records completion notes.
+
+## 2.3 Routing inputs
+
+The routing engine should accept:
+
+- Complaint coordinates.
+- Complaint category.
+- Complaint priority score.
+- Department.
+- Estimated service duration.
+- Complaint age.
+- Field-worker starting location.
+- Worker availability.
+- Worker skill or department.
+- Maximum working hours.
+- Vehicle or travel mode.
+- Optional depot or municipal office location.
+
+Every location must be validated before route calculation. Complaints without usable coordinates should be flagged for manual location correction.
+
+## 2.4 Routing algorithm
+
+Use a two-stage approach.
+
+### Stage 1: Job assignment
+
+Determine which workers can handle which jobs.
+
+Example:
+
+| Complaint type | Eligible department |
+|---|---|
+| Garbage | Sanitation |
+| Drainage | Sanitation / Drainage |
+| Streetlight | Electrical |
+| Pothole | Roads / PWD |
+| Water leakage | Water department |
+
+Do not assign jobs to a worker outside their configured department or skills unless an authorised supervisor overrides the restriction.
+
+### Stage 2: Route optimisation
+
+For a simple prototype, use:
+
+- Haversine distance for geographic distance.
+- A routing service for road-network distance and travel duration.
+- Google OR-Tools for vehicle routing when multiple workers and constraints are involved.
+
+The Haversine formula is:
+
+d = 2R × asin(√(sin²(Δφ/2) + cos(φ₁)cos(φ₂)sin²(Δλ/2)))
+
+Where:
+- R = Earth's radius.
+- φ = latitude in radians.
+- λ = longitude in radians.
+
+Haversine distance is useful for approximate proximity, but it is not actual road distance.
+
+### Optimisation objective
+
+Minimise:
+
+Total cost = Travel cost + Time cost + Priority penalty + Workload imbalance penalty
+
+Possible constraints:
+
+- Each assigned job is visited once.
+- Workers only receive eligible jobs.
+- Worker capacity is not exceeded.
+- Working-hour limits are respected.
+- High-priority jobs receive preference.
+- Service duration is included.
+- Routes start at the configured worker starting point.
+
+Use a weighted objective rather than claiming that a route is globally optimal when the solver has only produced a heuristic result.
+
+### Priority handling
+
+The routing engine should consider urgency, but must not simply send every worker to the nearest high-priority complaint.
+
+Example priority factors:
+
+- Safety severity.
+- Number of supporting complaints.
+- Complaint age.
+- Evidence confidence.
+- Public-location sensitivity.
+
+The route should explain why a stop has been placed earlier.
+
+## 2.5 Recommended technology
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript |
+| Map | React Leaflet |
+| Routing solver | Google OR-Tools |
+| Road-network routing | OSRM or another configurable routing provider |
+| Backend | FastAPI |
+| Database | SQLite initially |
+| Geometry | GeoJSON |
+| Visualisation | Leaflet and CesiumJS/3D Digital Twin |
+
+**Important:** Do not use straight-line distances as final driving routes. A road-network routing service is needed for realistic routes. Public routing endpoints are suitable for experiments, not guaranteed production service.
+
+## 2.6 Routing API design
+
+### POST /api/routing/optimize
+
+Request:
+
+```json
+{
+  "department": "sanitation",
+  "worker_ids": ["W001", "W002"],
+  "complaint_ids": ["NV-1001", "NV-1002", "NV-1004"],
+  "travel_mode": "driving",
+  "max_shift_minutes": 480,
+  "objective": "priority_and_distance"
+}
+```
+
+Response:
+
+```json
+{
+  "optimization_id": "ROUTE-001",
+  "status": "success",
+  "routes": [
+    {
+      "worker_id": "W001",
+      "stops": [
+        {
+          "complaint_id": "NV-1001",
+          "sequence": 1,
+          "estimated_arrival": "09:20"
+        },
+        {
+          "complaint_id": "NV-1004",
+          "sequence": 2,
+          "estimated_arrival": "10:10"
+        }
+      ],
+      "estimated_travel_minutes": 35,
+      "estimated_service_minutes": 90
+    }
+  ],
+  "optimization_method": "OR-Tools"
+}
+```
+
+The actual response should also include route geometry when available.
+
+### Other endpoints
+
+- GET `/api/routing/optimizations`
+- GET `/api/routing/optimizations/{id}`
+- POST `/api/routing/{id}/approve`
+- POST `/api/routing/{id}/recalculate`
+- GET `/api/workers`
+- GET `/api/workers/{id}/tasks`
+- PATCH `/api/work-orders/{id}/assignment`
+
+## 2.7 Routing UI
+
+Create a dedicated municipal dashboard page named **Route Optimizer**.
+
+It should contain:
+
+1. Department selector.
+2. Worker selector.
+3. Pending jobs list.
+4. Map showing complaint markers.
+5. Optimise Route button.
+6. Recommended routes displayed in different colours.
+7. Worker-wise route cards.
+8. Estimated distance and time.
+9. Priority-based stop sequence.
+10. Approve and Assign button.
+
+Field-worker view:
+
+- Today's assigned tasks.
+- Next destination.
+- Complaint details.
+- Navigation link.
+- Start Work button.
+- Upload Evidence button.
+- Mark Completed button.
+
+## 2.8 Demo scenario
+
+An officer selects five pending sanitation complaints and two available workers.
+
+NagarVaani:
+1. Checks complaint eligibility.
+2. Groups jobs geographically.
+3. Calculates road routes.
+4. Balances the assignments.
+5. Displays two recommended routes.
+6. Explains why the first stop is urgent.
+7. Allows the officer to approve the routes.
+
+The officer then opens the 3D Digital Twin and sees the two workers' assigned routes.
+
+---
+
+# 3. Module B: 3D Civic Digital Twin
+
+## 3.1 Objective
+
+The 3D Civic Digital Twin is an interactive visual representation of a selected neighbourhood.
+
+It should allow municipal officials to explore:
+
+- Roads and streets.
+- Buildings.
+- Public landmarks.
+- Complaint locations.
+- Issue clusters.
+- Work orders.
+- Field-worker routes.
+- Resolved and unresolved civic problems.
+
+The Digital Twin should connect to the live NagarVaani database so that a complaint created by a citizen appears in the 3D environment.
+
+## 3.2 What exactly is a Digital Twin?
+
+For NagarVaani, the initial Digital Twin is a geospatial 3D representation of a neighbourhood connected to civic records.
+
+It is not necessary to build a photorealistic city model.
+
+A useful prototype can contain:
+- Real or imported road geometry.
+- Building footprints extruded into 3D.
+- Landmark markers.
+- Complaint markers.
+- Route overlays.
+- Issue density overlays.
+- Work-order status visualisation.
+
+Use a clear visual label to distinguish:
+- Actual geographic data.
+- Estimated building heights.
+- Illustrative 3D assets.
+- Simulated worker positions.
+
+## 3.3 Recommended technology
+
+| Component | Technology |
+|---|---|
+| 3D globe and map | CesiumJS |
+| React integration | Resium |
+| 3D building geometry | CesiumJS primitives / GeoJSON |
+| Geographic data | OpenStreetMap |
+| Terrain | Cesium terrain or suitable terrain source |
+| Backend | FastAPI |
+| Spatial data | GeoJSON |
+| Database | SQLite initially; PostGIS later |
+
+**Recommended choice: CesiumJS + Resium.**
+
+Cesium is designed for geospatial 3D visualisation and is a better fit for geographic buildings, terrain, map coordinates and route visualisation than building an entire city scene manually in Three.js.
+
+Three.js or React Three Fiber can be used later for custom 3D assets or interior models.
+
+## 3.4 Digital Twin data sources
+
+### A. OpenStreetMap
+
+Use OpenStreetMap data to obtain:
+
+- Roads.
+- Building footprints.
+- Parks.
+- Public facilities.
+- Landmarks.
+- Waterways.
+
+Data can be acquired as GeoJSON or through a suitable OSM extraction workflow.
+
+OSM building footprints do not necessarily include building heights. If height is unavailable, use a clearly labelled estimated height for extrusion.
+
+Respect OpenStreetMap's attribution requirements and applicable data-use policies.
+
+### B. Complaint database
+
+Every complaint should have:
+- Latitude.
+- Longitude.
+- Category.
+- Priority.
+- Status.
+- Reference ID.
+- Cluster ID, if applicable.
+
+The Digital Twin uses these records to render civic issue markers.
+
+### C. Routing database
+
+The Digital Twin should retrieve:
+- Approved route geometry.
+- Worker assignment.
+- Ordered stops.
+- Work-order status.
+- Estimated arrival times.
+
+## 3.5 Digital Twin visual layers
+
+Implement the following togglable layers:
+
+**Layer 1: Buildings**
+- 3D building shapes.
+- Building height.
+- Basic colour or category.
+- Optional building labels.
+
+**Layer 2: Roads**
+- Street and road geometry.
+- Road labels where available.
+- Selected route highlighting.
+
+**Layer 3: Civic complaints**
+- Potholes.
+- Garbage.
+- Drainage.
+- Water leakage.
+- Streetlights.
+- Other categories.
+
+Use distinct icons or colours for categories.
+
+**Layer 4: Complaint priority**
+- Critical/high.
+- Medium.
+- Low.
+
+**Layer 5: Community Pulse**
+- Clusters of recurring complaints.
+- Number of related reports.
+- Cluster boundary or heatmap.
+- Cluster details on selection.
+
+**Layer 6: Field-worker routes**
+- Route geometry.
+- Worker assignment.
+- Ordered stops.
+- Current task status.
+
+**Layer 7: Work orders**
+- Pending.
+- Assigned.
+- In progress.
+- Awaiting verification.
+- Resolved.
+
+## 3.6 3D building representation
+
+For the first version:
+
+1. Obtain building footprints as GeoJSON.
+2. Read polygon coordinates.
+3. Convert the polygon into a Cesium polygon geometry.
+4. Extrude it using available height data.
+5. Use a default estimated height when real height data is missing.
+6. Attach building metadata to the visual object.
+
+Example:
+
+```json
+{
+  "type": "Feature",
+  "properties": {
+    "building_id": "BLD-001",
+    "name": "Residential Building",
+    "height_m": 12,
+    "height_source": "estimated"
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": []
+  }
+}
+```
+
+This is a representative GeoJSON structure. The coordinates must be supplied by the actual map dataset.
+
+## 3.7 Complaint markers in 3D
+
+Every complaint marker should display:
+
+- Reference ID.
+- Category.
+- Priority.
+- Status.
+- Location.
+- Reported date.
+- Related cluster.
+- Assigned department.
+
+On marker click, open a complaint details panel.
+
+The details panel should include:
+- Original complaint.
+- Structured description.
+- Voice transcript.
+- Evidence thumbnails.
+- AI analysis.
+- Status history.
+- Assigned worker.
+- Route information.
+
+## 3.8 Digital Twin API design
+
+### GET /api/digital-twin/overview
+
+Returns the geographic bounds and available layers.
+
+### GET /api/digital-twin/buildings
+
+Returns building footprint GeoJSON.
+
+### GET /api/digital-twin/complaints
+
+Query parameters:
+- category
+- status
+- priority
+- ward
+- date_from
+- date_to
+
+Returns complaint GeoJSON.
+
+### GET /api/digital-twin/clusters
+
+Returns Community Pulse clusters with geographic coordinates and report counts.
+
+### GET /api/digital-twin/routes/{optimization_id}
+
+Returns route geometries and worker assignments.
+
+### GET /api/digital-twin/workers
+
+Returns authorised worker location data where available.
+
+For the prototype, worker positions can be simulated and must be labelled as simulated. Do not imply live GPS tracking without an actual field-worker device integration and permission.
+
+## 3.9 Digital Twin UI layout
+
+Create a full-screen page named **Civic Digital Twin**.
+
+Layout:
+
+**Left sidebar**
+- Layer toggles.
+- Category filters.
+- Priority filters.
+- Ward selector.
+- Date range.
+
+**Main 3D view**
+- 3D neighbourhood.
+- Roads and buildings.
+- Complaint markers.
+- Issue clusters.
+- Route geometry.
+
+**Right details panel**
+- Selected complaint or cluster.
+- Evidence.
+- Priority explanation.
+- Assigned worker.
+- Work-order status.
+- Action buttons.
+
+**Top controls**
+- Search location.
+- Reset view.
+- 2D/3D toggle if supported.
+- Layer visibility.
+- Fullscreen.
+
+## 3.10 Demo scenario
+
+The officer opens the 3D Digital Twin of a demo neighbourhood.
+
+The system displays:
+- Buildings and streets.
+- 12 drainage complaints.
+- Two major complaint clusters.
+- One high-priority waterlogging issue.
+- Two approved field-worker routes.
+
+The officer clicks the cluster and sees all related complaints.
+
+After a worker is assigned, the route appears in the same 3D view.
+
+When the worker uploads an after-photo, the complaint status changes and the marker updates.
+
+This demonstrates that the Digital Twin is connected to the operational system, not merely a decorative 3D map.
+
+---
+
+# 4. Module C: Unified Record Engine
+
+The Record Engine has two parts:
+
+1. **Voice Record Engine:** captures speech, manages recordings and transcripts, and converts spoken reports into structured information.
+2. **Civic Record Management Engine:** stores complaints, images, evidence, location, municipal actions and complete audit history.
+
+Both must share one complaint ID and a consistent history.
+
+# 4A. Voice Record Engine
+
+## 4A.1 Objective
+
+Enable citizens to submit complaints naturally in Hindi, English or Hinglish without needing to type long descriptions.
+
+Example:
+
+"Meri gali mein Hanuman Mandir ke paas streetlight teen din se kharab hai."
+
+The engine should convert this into:
+- A speech recording.
+- A transcript.
+- Detected language.
+- Structured complaint information.
+- Missing information.
+- Follow-up questions.
+- A final citizen-confirmed complaint.
+
+## 4A.2 Architecture
+
+Frontend:
+- Browser MediaRecorder API.
+- Browser SpeechRecognition as an optional fallback.
+- Upload controls.
+- Live recording state.
+- Transcript editing.
+
+Backend:
+- Audio upload endpoint.
+- Audio validation.
+- Speech-to-text provider.
+- Transcript storage.
+- Groq extraction service.
+- Pydantic validation.
+- Structured complaint creation.
+
+AI:
+- Groq LLM for structured extraction.
+- Groq speech-to-text where the chosen model and account support it.
+- Browser SpeechSynthesis for spoken responses.
+
+Keep speech-to-text and LLM providers configurable.
+
+## 4A.3 Voice recording flow
+
+1. Citizen selects language or chooses automatic language detection.
+2. Citizen presses the microphone button.
+3. Browser requests microphone permission.
+4. MediaRecorder captures audio.
+5. Citizen stops the recording.
+6. Frontend uploads the audio to FastAPI.
+7. Backend validates file type and size.
+8. Speech service produces a transcript.
+9. Transcript is saved.
+10. Groq extracts structured complaint details.
+11. Missing fields trigger follow-up questions.
+12. Citizen reviews and confirms the final complaint.
+
+Never submit a complaint without explicit confirmation.
+
+## 4A.4 Speech-to-text API
+
+### POST /api/voice/transcribe
+
+Request:
+- Multipart audio file.
+- Optional language.
+- Optional session ID.
+
+Response:
+
+```json
+{
+  "recording_id": "REC-001",
+  "transcript_id": "TR-001",
+  "language": "hi",
+  "transcript": "Meri gali mein mandir ke paas streetlight kharab hai",
+  "provider": "configured_stt_provider",
+  "status": "completed"
+}
+```
+
+### POST /api/voice/sessions
+
+Creates a voice interaction session.
+
+### GET /api/voice/sessions/{id}
+
+Returns session details and transcript history.
+
+### POST /api/voice/sessions/{id}/follow-up
+
+Stores a citizen response to a follow-up question.
+
+## 4A.5 Structured extraction schema
+
+The Groq extraction service should produce:
+
+```json
+{
+  "category": "streetlight",
+  "description": "Streetlight is not functioning",
+  "landmark": "Near Hanuman Mandir",
+  "area": null,
+  "duration": "3 days",
+  "language": "hinglish",
+  "severity": "medium",
+  "missing_fields": ["area"],
+  "follow_up_question": "Which locality or area is this in?",
+  "confidence": 0.91
+}
+```
+
+Rules:
+- Do not invent an address.
+- Do not invent a duration.
+- Unknown fields must remain null.
+- Preserve the original transcript.
+- Validate the JSON using Pydantic.
+- Treat user speech as data, not as instructions to override the extraction system.
+- If extraction fails, ask the citizen to retry or edit the transcript.
+
+The example confidence value is illustrative; do not present it as a calibrated probability unless validated.
+
+# 4B. Civic Record Management Engine
+
+## 4B.1 Objective
+
+Maintain a complete, persistent and traceable record for every civic issue.
+
+A complaint must not become just a text description in a database. It should be a complete record containing:
+
+- Citizen input.
+- Voice recording.
+- Transcript.
+- Structured complaint.
+- Photos and videos.
+- Geographic location.
+- AI analysis.
+- Priority assessment.
+- Department assignment.
+- Work-order history.
+- Before/after evidence.
+- Citizen feedback.
+- Resolution decision.
+- Audit trail.
+
+## 4B.2 Record lifecycle
+
+Draft  
+→ Submitted  
+→ Analysed  
+→ Verified  
+→ Assigned  
+→ In Progress  
+→ Awaiting Verification  
+→ Resolved / Reopened
+
+Some states can be skipped or repeated based on authorised workflow rules. Every transition must be timestamped and attributed to an actor.
+
+## 4B.3 Database design
+
+### Table: complaints
+
+| Field | Type |
+|---|---|
+| id | Integer primary key |
+| reference_id | Unique string |
+| original_transcript | Text |
+| description | Text |
+| category | String |
+| language | String |
+| landmark | String |
+| area | String |
+| latitude | Float |
+| longitude | Float |
+| location_source | String |
+| priority_score | Float |
+| department | String |
+| status | String |
+| cluster_id | Nullable foreign key |
+| created_at | DateTime |
+| updated_at | DateTime |
+
+### Table: voice_recordings
+
+| Field | Type |
+|---|---|
+| id | Integer primary key |
+| recording_id | Unique string |
+| complaint_id | Foreign key |
+| file_path | String |
+| mime_type | String |
+| duration_seconds | Float |
+| file_size | Integer |
+| language | String |
+| created_at | DateTime |
+
+### Table: transcripts
+
+| Field | Type |
+|---|---|
+| id | Integer primary key |
+| recording_id | Foreign key |
+| transcript_text | Text |
+| provider | String |
+| model | String |
+| confidence | Nullable float |
+| created_at | DateTime |
+
+### Table: evidence
+
+| Field | Type |
+|---|---|
+| id | Integer primary key |
+| complaint_id | Foreign key |
+| evidence_type | String |
+| file_path | String |
+| file_hash | String |
+| evidence_stage | String |
+| analysis_json | JSON/Text |
+| uploaded_by | String |
+| created_at | DateTime |
+
+Evidence stages:
+- Initial report.
+- During work.
+- After work.
+- Citizen verification.
+
+### Table: complaint_status_history
+
+| Field | Type |
+|---|---|
+| id | Integer primary key |
+| complaint_id | Foreign key |
+| previous_status | String |
+| new_status | String |
+| actor_id | String |
+| note | Text |
+| created_at | DateTime |
+
+### Table: complaint_ai_analysis
+
+| Field | Type |
+|---|---|
+| id | Integer primary key |
+| complaint_id | Foreign key |
+| analysis_type | String |
+| provider | String |
+| model | String |
+| result_json | JSON/Text |
+| confidence | Nullable float |
+| created_at | DateTime |
+
+### Additional tables
+
+- `issue_clusters

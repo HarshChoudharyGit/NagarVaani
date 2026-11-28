@@ -248,3 +248,109 @@ def test_gemini_vision_integration():
     assert result["confidence"] == 0.94
     assert result["category_match"] is False
     assert "Photo Mismatch Alert" in result["mismatch_warning"]
+
+
+# Module A: Smart Routing Optimizer Tests
+def test_smart_routing_optimizer_and_approval():
+    # Seed demo complaints with coordinates first
+    seed_resp = client.post("/api/community-pulse/seed-demo-data")
+    assert seed_resp.status_code == 200
+
+    # List workers
+    workers_resp = client.get("/api/workers")
+    assert workers_resp.status_code == 200
+    workers = workers_resp.json()
+    assert len(workers) >= 5
+    assert all(w["position_source"] == "simulated" for w in workers)
+
+    # Optimize sanitation routes
+    opt_resp = client.post("/api/routing/optimize", json={
+        "department": "sanitation",
+        "worker_ids": ["W001", "W002"],
+        "objective": "priority_and_distance",
+    })
+    assert opt_resp.status_code == 200
+    opt_data = opt_resp.json()
+    assert opt_data["status"] == "success"
+    assert len(opt_data["routes"]) >= 1
+    opt_id = opt_data["optimization_id"]
+
+    # Approve route -> creates work orders
+    app_resp = client.post(f"/api/routing/{opt_id}/approve")
+    assert app_resp.status_code == 200
+    app_data = app_resp.json()
+    assert app_data["status"] == "approved"
+    assert len(app_data["work_orders_created"]) >= 1
+
+    # Check worker tasks
+    tasks_resp = client.get("/api/workers/W001/tasks")
+    assert tasks_resp.status_code == 200
+    assert "tasks" in tasks_resp.json()
+
+
+# Module B: 3D Digital Twin Tests
+def test_digital_twin_endpoints():
+    ov = client.get("/api/digital-twin/overview")
+    assert ov.status_code == 200
+    assert ov.json()["city"] == "Prayagraj"
+
+    bld = client.get("/api/digital-twin/buildings")
+    assert bld.status_code == 200
+    assert bld.json()["type"] == "FeatureCollection"
+    assert len(bld.json()["features"]) >= 10
+
+    cmp = client.get("/api/digital-twin/complaints")
+    assert cmp.status_code == 200
+    assert cmp.json()["type"] == "FeatureCollection"
+
+    wk = client.get("/api/digital-twin/workers")
+    assert wk.status_code == 200
+    assert wk.json()["data_label"] == "simulated_worker_positions"
+
+
+# Module C: Unified Record & Voice Session Tests
+def test_unified_record_and_voice_sessions():
+    from PIL import Image
+    import io
+
+    # Voice session + follow-up
+    sess = client.post("/api/voice/sessions", json={"language": "hi-IN"})
+    assert sess.status_code == 200
+    sid = sess.json()["session_id"]
+
+    fu = client.post(f"/api/voice/sessions/{sid}/follow-up", json={
+        "question": "Which area?",
+        "answer": "Civil Lines",
+    })
+    assert fu.status_code == 200
+    assert len(fu.json()["follow_up_answers"]) == 1
+
+    # Create complaint and attach after_work evidence
+    c_resp = client.post("/api/complaints", json={
+        "category": "Streetlight",
+        "original_transcript": "Hanuman mandir ke paas light kharab hai",
+        "description": "Streetlight broken",
+        "department": "Electrical & Public Lighting Department",
+        "priority": "medium",
+    })
+    assert c_resp.status_code == 201
+    ref_id = c_resp.json()["reference_id"]
+
+    img = Image.new("RGB", (64, 64), color=(200, 200, 200))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+
+    ev_resp = client.post(
+        f"/api/records/{ref_id}/evidence",
+        files={"file": ("after_fix.jpg", buf.getvalue(), "image/jpeg")},
+        data={"evidence_stage": "after_work", "uploaded_by": "worker:W003", "note": "Replaced LED bulb"},
+    )
+    assert ev_resp.status_code == 200
+    assert ev_resp.json()["complaint_status"] == "Awaiting Verification"
+    assert len(ev_resp.json()["file_hash"]) == 64
+
+    full_resp = client.get(f"/api/records/{ref_id}/full")
+    assert full_resp.status_code == 200
+    full_data = full_resp.json()
+    assert len(full_data["evidence"]) == 1
+    assert len(full_data["audit_history"]) >= 2
